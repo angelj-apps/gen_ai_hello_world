@@ -32,7 +32,7 @@ Signed-in web app (Next.js + Supabase). Core loop: **Learn** (horizon → discov
 
 Confirmed capabilities:
 
-- Curriculum skills (Wave 1 launch; Waves 2–8 roadmap)
+- Curriculum skills (Wave 1 launch catalog; Waves 2–8 temporary playable skills on the path map)
 - Discovery exercises required for catalog skills before syntax
 - Tool-card generation from learner attempts
 - Toolkit save/load, clarifications, code edit

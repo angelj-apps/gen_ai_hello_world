@@ -1,3 +1,5 @@
+import { LATER_CONCEPTS, LATER_PREREQS } from "./later-concepts";
+
 export type Concept = {
   id: string;
   label: string;
@@ -12,7 +14,7 @@ export type Concept = {
 export const MASTERY_SKILL_POINTS = 3;
 
 /** Starter Wave 1 concepts — function language, not a keyword dump. */
-export const CONCEPTS: Concept[] = [
+const WAVE1_CONCEPTS: Concept[] = [
   {
     id: "assign_value",
     label: "Store a value in a name",
@@ -169,6 +171,9 @@ export const CONCEPTS: Concept[] = [
   },
 ];
 
+/** Live catalog: Wave 1 plus temporary Wave 2–8 skills. */
+export const CONCEPTS: Concept[] = [...WAVE1_CONCEPTS, ...LATER_CONCEPTS];
+
 export const CONCEPT_BY_ID = Object.fromEntries(
   CONCEPTS.map((c) => [c.id, c]),
 ) as Record<string, Concept>;
@@ -209,6 +214,7 @@ export const PREREQS: Record<string, PrereqRule> = {
   // Loops
   for_loop: { all: ["list_create"] },
   loop_accumulate: { all: ["for_loop", "assign_value"] },
+  ...LATER_PREREQS,
 };
 
 /** Flattened parent ids (for edges / display). */
@@ -392,7 +398,7 @@ export const TRACKS: TrackDef[] = [
     blurb: "Repeat and build results",
     layer: 2,
   },
-  // Wave 2 (roadmap tracks — skills not shipped yet)
+  // Wave 2
   {
     id: "w2_lists",
     wave: 2,
@@ -711,7 +717,47 @@ export const STARTER_CONCEPT_IDS = [
   "equality",
 ] as const;
 
+/** Later Foundations skills for learners who already know the basics. */
+export const AHEAD_CONCEPT_IDS = [
+  "if_else",
+  "list_index",
+  "list_append",
+  "for_loop",
+  "loop_accumulate",
+] as const;
+
 const HORIZON_CAP = 5;
+
+const LATER_TRACKS = new Set(["lists", "text", "choose", "loop"]);
+
+export function unlearnedConcepts(learnedIds: string[]): Concept[] {
+  const learned = new Set(learnedIds);
+  return CONCEPTS.filter((concept) => !learned.has(concept.id));
+}
+
+export function getAheadHorizon(learnedIds: string[]): Concept[] {
+  const learned = new Set(learnedIds);
+  const pick = (ids: string[]) =>
+    [...new Set(ids)]
+      .filter((id) => !learned.has(id) && CONCEPT_BY_ID[id])
+      .slice(0, HORIZON_CAP)
+      .map((id) => CONCEPT_BY_ID[id]);
+
+  const preferred = pick([...AHEAD_CONCEPT_IDS]);
+  if (preferred.length > 0) return preferred;
+
+  const later = unlearnedConcepts(learnedIds).filter((concept) =>
+    LATER_TRACKS.has(concept.track),
+  );
+  if (later.length > 0) return later.slice(0, HORIZON_CAP);
+
+  const nextWave = unlearnedConcepts(learnedIds).filter(
+    (concept) => (concept.wave ?? 1) > 1,
+  );
+  if (nextWave.length > 0) return nextWave.slice(0, HORIZON_CAP);
+
+  return unlearnedConcepts(learnedIds).slice(0, HORIZON_CAP);
+}
 
 function neighborsOf(conceptId: string): string[] {
   const out: string[] = [];
@@ -812,7 +858,7 @@ export function getHorizon(
 ): Concept[] {
   const learned = new Set(learnedIds);
   const pick = (ids: string[]) =>
-    ids
+    [...new Set(ids)]
       .filter((id) => !learned.has(id) && CONCEPT_BY_ID[id])
       .slice(0, HORIZON_CAP)
       .map((id) => CONCEPT_BY_ID[id]);

@@ -1,10 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { generateToolCard } from "@/app/actions/generate-tool";
 import { MiniPythonTerminal } from "@/components/MiniPythonTerminal";
-import type { Concept } from "@/lib/concepts";
+import {
+  CONCEPT_BY_ID,
+  conceptWave,
+  conceptsInTrack,
+  TRACKS,
+  unlearnedConcepts,
+  WAVES,
+  type Concept,
+} from "@/lib/concepts";
 import {
   discoveryAttempted,
   getDiscoveryExercise,
@@ -13,12 +22,21 @@ import {
 
 type Step = "horizon" | "discovery" | "attempt" | "revealing";
 
+type Pace = "recommended" | "ahead";
+
+const PACE_KEY = "lt-learn-pace";
+
 type Props = {
   horizon: Concept[];
+  aheadHorizon: Concept[];
+  learnedIds: string[];
   learnedCount: number;
+  /** Catalog size used for the Learn progress bar. */
+  skillTotal: number;
   /** Auto-start this skill (e.g. from Next skill CTA). */
   startConceptId?: string | null;
 };
+
 
 function StepDots({ active }: { active: "pick" | "try" | "learn" }) {
   const steps = [
@@ -74,9 +92,13 @@ function StepDots({ active }: { active: "pick" | "try" | "learn" }) {
 
 export function AttemptFirstLearn({
   horizon,
+  aheadHorizon,
+  learnedIds,
   learnedCount,
+  skillTotal,
   startConceptId = null,
 }: Props) {
+  const router = useRouter();
   const [step, setStep] = useState<Step>("horizon");
   const [selected, setSelected] = useState<Concept | null>(null);
   const [discovery, setDiscovery] = useState<DiscoveryExercise | null>(null);
@@ -84,15 +106,39 @@ export function AttemptFirstLearn({
   const [attempt, setAttempt] = useState("");
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [pace, setPace] = useState<Pace>("recommended");
+  const [browseWave, setBrowseWave] = useState(1);
+  const [browseTrack, setBrowseTrack] = useState<string | null>(null);
 
-  const progressPct = Math.min(100, Math.round((learnedCount / 12) * 100));
+  const remaining = unlearnedConcepts(learnedIds);
+  const offered = pace === "ahead" ? aheadHorizon : horizon;
+  const openWaves = WAVES.filter((wave) =>
+    remaining.some((concept) => conceptWave(concept) === wave.id),
+  );
+  const browseSkills = browseTrack
+    ? conceptsInTrack(browseTrack).filter((concept) =>
+        remaining.some((item) => item.id === concept.id),
+      )
+    : [];
+  const openTracks = TRACKS.filter(
+    (track) =>
+      track.wave === browseWave &&
+      remaining.some((concept) => concept.track === track.id),
+  );
+
+  const progressPct = Math.min(
+    100,
+    Math.round((learnedCount / Math.max(skillTotal, 1)) * 100),
+  );
 
   function resetToHorizon() {
     setStep("horizon");
     setSelected(null);
     setDiscovery(null);
     setAttempt("");
+    setHowQuestion("");
     setError(null);
+    if (startConceptId) router.replace("/#learn", { scroll: false });
   }
 
   function pickConcept(concept: Concept) {
@@ -112,8 +158,30 @@ export function AttemptFirstLearn({
   }
 
   useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(PACE_KEY);
+      if (stored === "ahead" || stored === "recommended") setPace(stored);
+    } catch {
+      // Ignore private-mode storage failures.
+    }
+  }, []);
+
+  function choosePace(next: Pace) {
+    setPace(next);
+    setBrowseTrack(null);
+    setBrowseWave(1);
+    try {
+      window.localStorage.setItem(PACE_KEY, next);
+    } catch {
+      // Ignore private-mode storage failures.
+    }
+  }
+
+  useEffect(() => {
     if (!startConceptId) return;
-    const concept = horizon.find((c) => c.id === startConceptId);
+    const concept =
+      CONCEPT_BY_ID[startConceptId] ??
+      horizon.find((c) => c.id === startConceptId);
     if (concept) pickConcept(concept);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- kick off once per start id
   }, [startConceptId]);
@@ -197,13 +265,42 @@ export function AttemptFirstLearn({
   const activeStep =
     step === "horizon" ? "pick" : step === "revealing" ? "learn" : "try";
 
+  if (step === "revealing") {
+    return (
+      <div className="learn-fun-shell learn-fun-shell--tiles flex flex-col gap-4">
+        <StepDots active="learn" />
+        <div className="studio-fade-up flex flex-col gap-3" aria-live="polite" aria-busy="true">
+          <h2 className="text-2xl font-bold tracking-tight text-ink">
+            Writing your tool card
+          </h2>
+          <p className="text-sm leading-6 text-muted">
+            Using your attempt to explain the syntax. This usually takes a few
+            seconds — stay on this screen.
+          </p>
+          <div
+            className="learn-fun-progress learn-fun-progress--wait"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Generating tool card"
+          >
+            <span />
+          </div>
+        </div>
+        {error ? (
+          <p className="text-sm font-medium text-danger">{error}</p>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
-    <div className="learn-fun-shell learn-fun-shell--tiles flex flex-col gap-6">
+    <div className="learn-fun-shell learn-fun-shell--tiles flex flex-col gap-4">
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <StepDots active={activeStep} />
           <p className="font-mono text-[11px] font-semibold tracking-[0.1em] text-accent uppercase">
-            {learnedCount} XP · skills earned
+            {learnedCount}/{skillTotal} skills earned
           </p>
         </div>
         <div
@@ -224,10 +321,41 @@ export function AttemptFirstLearn({
             <h2 className="text-2xl font-bold tracking-tight text-ink">
               What do you want to unlock?
             </h2>
+            <p className="mt-1 text-sm leading-6 text-muted">
+              Follow the recommended next skills, or open a later wave if you
+              want a harder try.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={pace === "recommended"}
+              onClick={() => choosePace("recommended")}
+              className={`rounded-xl border-2 px-3 py-2 text-sm font-bold transition ${
+                pace === "recommended"
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-line bg-surface text-ink hover:border-accent hover:text-accent"
+              }`}
+            >
+              Recommended
+            </button>
+            <button
+              type="button"
+              aria-pressed={pace === "ahead"}
+              onClick={() => choosePace("ahead")}
+              className={`rounded-xl border-2 px-3 py-2 text-sm font-bold transition ${
+                pace === "ahead"
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-line bg-surface text-ink hover:border-accent hover:text-accent"
+              }`}
+            >
+              Skip ahead
+            </button>
           </div>
 
           <ul className="grid gap-2.5">
-            {horizon.map((concept, i) => (
+            {offered.map((concept, i) => (
               <li key={concept.id}>
                 <button
                   type="button"
@@ -250,9 +378,93 @@ export function AttemptFirstLearn({
             ))}
           </ul>
 
+          {openWaves.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-bold text-ink">Or pick a section</p>
+              {openWaves.length > 1 ? (
+                <div className="flex flex-wrap gap-2">
+                  {openWaves.map((wave) => {
+                    const on = browseWave === wave.id;
+                    return (
+                      <button
+                        key={wave.id}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => {
+                          setBrowseWave(wave.id);
+                          setBrowseTrack(null);
+                        }}
+                        className={`rounded-xl border-2 px-3 py-2 text-left text-sm font-bold transition ${
+                          on
+                            ? "border-accent bg-accent-soft text-accent"
+                            : "border-line bg-surface text-ink hover:border-accent hover:text-accent"
+                        }`}
+                      >
+                        {wave.id === 1 ? "Foundations" : wave.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {openTracks.map((track) => {
+                  const on = browseTrack === track.id;
+                  return (
+                    <button
+                      key={track.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setBrowseTrack((current) =>
+                          current === track.id ? null : track.id,
+                        )
+                      }
+                      className={`rounded-xl border-2 px-3 py-2 text-left text-sm font-bold transition ${
+                        on
+                          ? "border-accent bg-accent-soft text-accent"
+                          : "border-line bg-surface text-ink hover:border-accent hover:text-accent"
+                      }`}
+                    >
+                      {track.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {browseTrack ? (
+                <ul className="grid gap-2.5">
+                  {browseSkills.map((concept, i) => (
+                    <li key={concept.id}>
+                      <button
+                        type="button"
+                        onClick={() => pickConcept(concept)}
+                        className="learn-fun-skill flex w-full items-start gap-3"
+                      >
+                        <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft font-mono text-xs font-bold text-accent">
+                          {String(i + 1).padStart(2, "0")}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-[15px] font-bold leading-snug text-ink">
+                            {concept.label}
+                          </span>
+                          <span className="mt-0.5 block font-mono text-[11px] text-muted">
+                            {concept.hintSyntax}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">
+                  Open a section to try a skill from that part of the path.
+                </p>
+              )}
+            </div>
+          ) : null}
+
           <div className="flex flex-col gap-2 rounded-[14px] border-2 border-dashed border-line bg-surface/80 px-4 py-4">
             <label className="text-sm font-bold text-ink">
-              Or invent your own quest
+              Ask your own question
             </label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
@@ -277,9 +489,8 @@ export function AttemptFirstLearn({
         </>
       ) : null}
 
-      {(step === "discovery" || (step === "revealing" && discovery)) &&
-      discovery ? (
-        <div className="studio-fade-up flex flex-col gap-5">
+      {step === "discovery" && discovery ? (
+        <div className="studio-fade-up flex flex-col gap-3">
           <button
             type="button"
             disabled={pending}
@@ -294,12 +505,14 @@ export function AttemptFirstLearn({
               Challenge
               {selected ? ` · ${selected.label}` : ""}
             </p>
-            <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-ink">
+            <h2 className="mt-1 text-lg font-bold leading-snug tracking-tight text-ink">
               {discovery.prompt}
             </h2>
-            <p className="mt-2 text-sm leading-6 text-muted">
-              Give it a real try — the syntax unlocks after you attempt.
-            </p>
+            {discoveryReady ? null : (
+              <p className="mt-1 text-sm leading-5 text-muted">
+                Give it a real try — the syntax unlocks after you attempt.
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -316,24 +529,26 @@ export function AttemptFirstLearn({
             <p className="text-sm font-medium text-danger">{error}</p>
           ) : null}
 
-          <button
-            type="button"
-            disabled={pending || !discoveryReady}
-            onClick={continueFromDiscovery}
-            className="learn-fun-cta w-fit"
-          >
-            {pending ? "Unlocking…" : "I tried — unlock syntax"}
-          </button>
-          {!discoveryReady && !pending ? (
-            <p className="text-sm text-muted">
-              Tweak the code to answer the challenge, then hit unlock.
-            </p>
-          ) : null}
+          <div className="learn-fun-actions">
+            <button
+              type="button"
+              disabled={pending || !discoveryReady}
+              onClick={continueFromDiscovery}
+              className="learn-fun-cta w-fit"
+            >
+              I tried — unlock syntax
+            </button>
+            {!discoveryReady && !pending ? (
+              <p className="text-sm text-muted">
+                Tweak the code to answer the challenge, then hit unlock.
+              </p>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
-      {step === "attempt" || (step === "revealing" && !discovery) ? (
-        <div className="studio-fade-up flex flex-col gap-5">
+      {step === "attempt" ? (
+        <div className="studio-fade-up flex flex-col gap-3">
           <button
             type="button"
             disabled={pending}
@@ -372,14 +587,16 @@ export function AttemptFirstLearn({
             <p className="text-sm font-medium text-danger">{error}</p>
           ) : null}
 
-          <button
-            type="button"
-            disabled={pending}
-            onClick={revealSyntax}
-            className="learn-fun-cta w-fit"
-          >
-            {pending ? "Unlocking…" : "Show me the syntax"}
-          </button>
+          <div className="learn-fun-actions">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={revealSyntax}
+              className="learn-fun-cta w-fit"
+            >
+              Show me the syntax
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

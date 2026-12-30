@@ -83,9 +83,7 @@ export function ToolCardView({
   const [title, setTitle] = useState(card.title);
   const [promptText, setPromptText] = useState(card.what_it_does);
   const [explanation, setExplanation] = useState(card.explanation);
-  const [exampleText, setExampleText] = useState(() =>
-    exampleTextFromCard(card),
-  );
+  const exampleText = exampleTextFromCard(card);
   const [saveStatus, setSaveStatus] = useState<
     "idle" | "pending" | "saving" | "saved" | "error"
   >("idle");
@@ -198,7 +196,6 @@ export function ToolCardView({
           }
 
           setSaveStatus("saved");
-          setTimeout(() => setSaveStatus("idle"), 1500);
         } finally {
           savingRef.current = false;
         }
@@ -215,7 +212,7 @@ export function ToolCardView({
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
-  }, [canEditCode, card.id, title, promptText, explanation, exampleText]);
+  }, [canEditCode, card.id, title, promptText, explanation]);
 
   useEffect(() => {
     if (!canEditCode) return;
@@ -412,33 +409,25 @@ export function ToolCardView({
                     : ""
                 }
               >
-                <dt className="font-bold text-ink">Example</dt>
-                <dd className="lt-example-dd mt-1 font-mono text-xs leading-5 text-muted">
-                  {canEditCode ? (
-                    <textarea
-                      value={exampleText}
-                      onChange={(e) => setExampleText(e.target.value)}
-                      onBlur={() => schedulePersist(true)}
-                      onClick={(e) => e.stopPropagation()}
-                      onKeyDown={(e) => e.stopPropagation()}
-                      rows={3}
-                      aria-label="Example"
-                      placeholder="e.g. input → output"
-                      className={`lt-example-field ${fieldClass} resize-y border-line bg-surface px-2 py-1.5`}
-                    />
-                  ) : (
-                    exampleText || "—"
-                  )}
-                </dd>
-              </div>
-              <div
-                className={
-                  funStyle
-                    ? "rounded-xl border-2 border-line bg-surface px-4 py-3"
-                    : ""
-                }
-              >
-                <dt className="font-bold text-ink">Why it works</dt>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <dt className="font-bold text-ink">Why it works</dt>
+                  {canEditCode && saveLabel ? (
+                    <p
+                      aria-live="polite"
+                      className={`font-mono text-[11px] font-semibold ${
+                        saveStatus === "error"
+                          ? "text-danger"
+                          : saveStatus === "saved"
+                            ? "text-accent"
+                            : saveStatus === "idle"
+                              ? "text-muted"
+                              : "text-ink"
+                      }`}
+                    >
+                      {saveLabel}
+                    </p>
+                  ) : null}
+                </div>
                 <dd className="mt-1 leading-6 text-muted">
                   {canEditCode ? (
                     <textarea
@@ -458,16 +447,6 @@ export function ToolCardView({
               </div>
             </dl>
 
-            {canEditCode && saveLabel ? (
-              <p
-                className={`font-mono text-[11px] ${
-                  saveStatus === "error" ? "text-danger" : "text-muted"
-                }`}
-              >
-                {saveLabel}
-              </p>
-            ) : null}
-
             {clarifications.length > 0 ? (
               <div className="grid gap-3 border-t border-line pt-4">
                 <p className="text-sm font-bold text-ink">Follow-ups</p>
@@ -476,13 +455,14 @@ export function ToolCardView({
                     key={row.id}
                     row={row}
                     editable={canClarify}
+                    funStyle={funStyle}
                   />
                 ))}
               </div>
             ) : null}
 
             {showClarifySection ? (
-              <CardClarifyForm toolCardId={card.id} />
+              <CardClarifyForm toolCardId={card.id} funStyle={funStyle} />
             ) : null}
 
             <p className="font-mono text-[11px] text-muted">

@@ -1,6 +1,6 @@
 # Little Tools curriculum map
 
-Design + product contract. Wave 1 skill ids live in `src/lib/concepts.ts`. Later waves are roadmap only until validated.
+Design + product contract. Wave 1 skill ids live in `src/lib/concepts.ts`. Waves 2–8 currently ship a temporary playable slice: two skills per graph section, with discovery problems, until the full catalog is validated.
 
 ---
 
@@ -291,7 +291,7 @@ Shown on **Toolkit → Your path** (also linked from Learn as “See your path�
 
 **Overview:** eight **wave** nodes in sequence (01 → 08). Tap a wave (short tap, not a drag) to open that wave’s **section graph** — the same layered track flow Wave 1 used before (Names → Lists → Loops, etc.). Later waves show planned section nodes even when skills are not shipped yet.
 
-Inside a wave: tap a **section** to open its skill list. **← All waves** returns to the overview. Dotted background moves with the map.
+Inside a wave: tap a **section** to open its skill list. Wave 1 lists the full launch catalog. Waves 2–8 currently list two temporary skills per section, each with a discovery problem. **← All waves** returns to the overview. Dotted background moves with the map.
 
 Colors (wave, section, and skill):
 

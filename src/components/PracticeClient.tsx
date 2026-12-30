@@ -57,6 +57,7 @@ function briefPracticeHint(session: Session): {
 export function PracticeClient({ skills }: Props) {
   const terminalRef = useRef<MiniPythonTerminalHandle>(null);
   const [pending, startTransition] = useTransition();
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [session, setSession] = useState<Session | null>(null);
@@ -137,41 +138,71 @@ export function PracticeClient({ skills }: Props) {
   function checkAnswer() {
     if (!session) return;
     setError(null);
+    setChecking(true);
     startTransition(async () => {
       let code = answer;
       let runOutput = "";
       let runError: string | null = null;
 
       try {
-        const ran = await terminalRef.current?.runForGrade();
-        if (ran) {
-          code = ran.code;
-          runOutput = ran.output;
-          runError = ran.error;
-          setAnswer(ran.code);
+        try {
+          const ran = await terminalRef.current?.runForGrade();
+          if (ran) {
+            code = ran.code;
+            runOutput = ran.output;
+            runError = ran.error;
+            setAnswer(ran.code);
+          }
+        } catch (err) {
+          runError = err instanceof Error ? err.message : "Could not run code.";
         }
-      } catch (err) {
-        runError = err instanceof Error ? err.message : "Could not run code.";
-      }
 
-      if (!code.trim()) {
-        setError("Write some Python in the terminal first.");
-        return;
-      }
+        if (!code.trim()) {
+          setError("Write some Python in the terminal first.");
+          return;
+        }
 
-      const result = await submitPracticeAnswer(
-        session.attemptId,
-        code,
-        session.conceptIds,
-        runOutput,
-        runError,
-      );
-      if (result.error || !result.grade) {
-        setError(result.error ?? "Could not grade attempt.");
-        return;
+        const result = await submitPracticeAnswer(
+          session.attemptId,
+          code,
+          session.conceptIds,
+          runOutput,
+          runError,
+        );
+        if (result.error || !result.grade) {
+          setError(result.error ?? "Could not grade attempt.");
+          return;
+        }
+        setGrade(result.grade);
+      } finally {
+        setChecking(false);
       }
-      setGrade(result.grade);
     });
+  }
+
+  if (!session && pending) {
+    return (
+      <div
+        className="learn-fun-shell flex flex-col gap-4"
+        aria-live="polite"
+        aria-busy="true"
+      >
+        <h2 className="text-2xl font-bold tracking-tight text-ink">
+          Writing your challenge
+        </h2>
+        <p className="text-sm leading-6 text-muted">
+          Building a short problem from the skills you picked. This usually
+          takes a few seconds.
+        </p>
+        <div
+          className="learn-fun-progress learn-fun-progress--wait"
+          role="progressbar"
+          aria-label="Generating practice challenge"
+        >
+          <span />
+        </div>
+      </div>
+    );
   }
 
   if (!session) {
@@ -206,7 +237,7 @@ export function PracticeClient({ skills }: Props) {
           <h2 className="text-2xl font-bold tracking-tight text-ink">
             What do you want to practice?
           </h2>
-          <p className="sr-only">
+          <p className="text-sm leading-6 text-muted">
             Tap skills from your toolkit, then start a short challenge — earn a
             skillpoint when you get it right.
           </p>
@@ -266,8 +297,8 @@ export function PracticeClient({ skills }: Props) {
   const hint = briefPracticeHint(session);
 
   return (
-    <div className="learn-fun-shell flex flex-col gap-6">
-      <div className="flex flex-col gap-3">
+    <div className="learn-fun-shell learn-fun-shell--compact flex flex-col gap-3">
+      <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <button
             type="button"
@@ -297,9 +328,16 @@ export function PracticeClient({ skills }: Props) {
         </div>
       </div>
 
-      <div className="studio-fade-up flex flex-col gap-5">
+      <div className="studio-fade-up flex flex-col gap-3">
+        {checking || pending ? (
+          <p className="text-sm font-medium text-ink" aria-live="polite">
+            {checking
+              ? "Checking your attempt…"
+              : "Writing your next challenge…"}
+          </p>
+        ) : null}
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-ink">
+          <h2 className="text-xl font-bold tracking-tight text-ink">
             Your challenge
           </h2>
           <ul className="mt-2 flex flex-wrap gap-2">
@@ -312,7 +350,7 @@ export function PracticeClient({ skills }: Props) {
               </li>
             ))}
           </ul>
-          <p className="mt-3 whitespace-pre-wrap text-[15px] leading-7 text-muted">
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">
             {session.prompt}
           </p>
         </div>
@@ -327,7 +365,7 @@ export function PracticeClient({ skills }: Props) {
           />
         </div>
 
-        <div className="lt-practice-actions flex flex-wrap items-center gap-3">
+        <div className="lt-practice-actions learn-fun-actions flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => setShowHint((v) => !v)}
@@ -341,7 +379,7 @@ export function PracticeClient({ skills }: Props) {
             onClick={checkAnswer}
             className="learn-fun-cta"
           >
-            {pending ? "Checking…" : "Check answer"}
+            {checking ? "Checking…" : "Check answer"}
           </button>
           <button
             type="button"

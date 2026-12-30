@@ -1,3 +1,5 @@
+import { LATER_DISCOVERY_BY_SKILL } from "./later-discovery-exercises";
+
 export type DiscoveryExercise = {
   skillId: string;
   prompt: string;
@@ -19,7 +21,8 @@ export const DISCOVERY_BY_SKILL: Record<string, DiscoveryExercise> = {
   },
   input_read: {
     skillId: "input_read",
-    prompt: "Let a user enter their destination and save it in destination.",
+    prompt:
+      "Let a user enter their destination and save it in destination. Put a sample destination in Program input, then Run.",
     starterCode: 'destination = ""',
   },
   arith_add: {
@@ -103,7 +106,7 @@ export const DISCOVERY_BY_SKILL: Record<string, DiscoveryExercise> = {
   string_combine: {
     skillId: "string_combine",
     prompt:
-      "Combine a first name and a last name into one full name, with a space between them.",
+      "Combine a first name and a last name into one full name, with a space between them. Print the full name so it shows in the console.",
     starterCode: 'first = "Jordan"\nlast = "Lee"',
   },
   string_length: {
@@ -127,6 +130,7 @@ export const DISCOVERY_BY_SKILL: Record<string, DiscoveryExercise> = {
       "Calculate the total number of minutes spent on these three activities.",
     starterCode: "minutes = [20, 35, 15]",
   },
+  ...LATER_DISCOVERY_BY_SKILL,
 };
 
 export function getDiscoveryExercise(

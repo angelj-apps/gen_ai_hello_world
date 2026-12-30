@@ -8,7 +8,12 @@ import {
   canEditToolCardCode,
   loadClarificationsByCardIds,
 } from "@/lib/clarifications";
-import { CONCEPT_BY_ID, getHorizon } from "@/lib/concepts";
+import {
+  CONCEPT_BY_ID,
+  CONCEPTS,
+  getAheadHorizon,
+  getHorizon,
+} from "@/lib/concepts";
 import {
   cardIdFromExploreConcept,
   conceptIdFromSkillLabel,
@@ -134,9 +139,17 @@ export default async function Home({
     learnedIds,
     lastConceptId ? String(lastConceptId) : null,
   );
-  const learnedCount = learnedError
-    ? learnedIds.length
-    : (learnedRows ?? []).length || learnedIds.length;
+  const aheadHorizon = getAheadHorizon(learnedIds);
+  const catalogLearnedIds = new Set(
+    (
+      learnedError
+        ? learnedIds
+        : (learnedRows ?? []).map((row) => String(row.concept_id ?? "").trim())
+    )
+      .map((id) => String(id).trim())
+      .filter((id) => CONCEPT_BY_ID[id]),
+  );
+  const learnedCount = catalogLearnedIds.size;
 
   let latestCard: ToolCard | null = null;
   if (params.card) {
@@ -193,7 +206,7 @@ export default async function Home({
               </header>
             ) : (
               <header>
-                <h1 className="text-4xl font-bold tracking-tight text-ink sm:text-5xl">
+                <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
                   Learn something tiny
                 </h1>
               </header>
@@ -237,7 +250,10 @@ export default async function Home({
               <div id="learn" className="scroll-mt-6">
                 <AttemptFirstLearn
                   horizon={horizon}
+                  aheadHorizon={aheadHorizon}
+                  learnedIds={learnedIds}
                   learnedCount={learnedCount}
+                  skillTotal={CONCEPTS.length}
                   startConceptId={params.start ?? null}
                 />
               </div>

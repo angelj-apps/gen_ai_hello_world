@@ -11,11 +11,12 @@ import type { ToolCardClarification } from "@/lib/supabase/types";
 type Props = {
   row: ToolCardClarification;
   editable: boolean;
+  funStyle?: boolean;
 };
 
 const SAVE_DELAY_MS = 650;
 
-export function ClarificationBlock({ row, editable }: Props) {
+export function ClarificationBlock({ row, editable, funStyle = false }: Props) {
   const router = useRouter();
   const [pendingDelete, startDelete] = useTransition();
   const [, startSave] = useTransition();
@@ -114,9 +115,13 @@ export function ClarificationBlock({ row, editable }: Props) {
               ? "Click to edit — saves automatically"
               : null;
 
+  const panelClass = funStyle
+    ? "rounded-xl border-2 border-line bg-surface px-4 py-3"
+    : "border border-line bg-surface px-3 py-3";
+
   if (!editable) {
     return (
-      <div className="border border-line bg-surface px-3 py-3">
+      <div className={panelClass}>
         <p className="font-mono text-[11px] font-medium tracking-[0.12em] text-muted uppercase">
           You asked
         </p>
@@ -132,7 +137,7 @@ export function ClarificationBlock({ row, editable }: Props) {
   }
 
   return (
-    <div className="border border-line bg-surface px-3 py-3">
+    <div className={panelClass}>
       <div className="mb-2 flex items-center justify-between gap-2">
         {statusLabel ? (
           <p
@@ -163,7 +168,11 @@ export function ClarificationBlock({ row, editable }: Props) {
           rows={2}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          className="clarify-scroll w-full border border-line bg-surface-raised px-2 py-1.5 text-sm text-ink outline-none ring-accent focus:ring-2"
+          className={`clarify-scroll w-full bg-surface-raised px-3 py-2 text-sm text-ink outline-none ring-accent focus:ring-2 ${
+            funStyle
+              ? "rounded-xl border-2 border-line focus:border-accent"
+              : "border border-line"
+          }`}
           aria-label="Follow-up question"
         />
       </label>
@@ -176,7 +185,11 @@ export function ClarificationBlock({ row, editable }: Props) {
           rows={4}
           value={answer}
           onChange={(e) => setAnswer(e.target.value)}
-          className="clarify-scroll w-full border border-line bg-surface-raised px-2 py-1.5 text-sm text-ink outline-none ring-accent focus:ring-2"
+          className={`clarify-scroll w-full bg-surface-raised px-3 py-2 text-sm text-ink outline-none ring-accent focus:ring-2 ${
+            funStyle
+              ? "rounded-xl border-2 border-line focus:border-accent"
+              : "border border-line"
+          }`}
           aria-label="Clarification answer"
         />
       </label>

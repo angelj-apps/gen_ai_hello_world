@@ -9,6 +9,10 @@ const RUN_TIMEOUT_MS = 4000;
 type PyodideLike = {
   setStdout: (opts: { raw: (charCode: number) => void }) => void;
   setStderr: (opts: { raw: (charCode: number) => void }) => void;
+  setStdin?: (opts: {
+    stdin?: () => string | null;
+    autoEOF?: boolean;
+  }) => void;
   runPythonAsync: (code: string) => Promise<unknown>;
 };
 
@@ -75,7 +79,24 @@ export type PythonRunResult = {
   timedOut: boolean;
 };
 
-export async function runPython(code: string): Promise<PythonRunResult> {
+export type PythonRunOptions = {
+  /** Lines fed to Python `input()`, one line per call. */
+  stdin?: string;
+};
+
+function stdinQueue(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw.replace(/\r\n/g, "\n").split("\n");
+}
+
+export function codeUsesInput(code: string): boolean {
+  return /\binput\s*\(/.test(code);
+}
+
+export async function runPython(
+  code: string,
+  options?: PythonRunOptions,
+): Promise<PythonRunResult> {
   const pyodide = await ensurePyodide();
 
   let stdout = "";
@@ -91,6 +112,18 @@ export async function runPython(code: string): Promise<PythonRunResult> {
   pyodide.setStderr({
     raw: (charCode) => {
       stderr += String.fromCharCode(charCode);
+    },
+  });
+
+  const queue = stdinQueue(options?.stdin);
+  let stdinIndex = 0;
+  pyodide.setStdin?.({
+    autoEOF: true,
+    stdin: () => {
+      if (stdinIndex >= queue.length) return null;
+      const line = queue[stdinIndex] ?? "";
+      stdinIndex += 1;
+      return line;
     },
   });
 

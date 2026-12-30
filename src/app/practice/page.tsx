@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PracticeClient } from "@/components/PracticeClient";
 import { SiteNav } from "@/components/SiteNav";
+import { CONCEPT_BY_ID } from "@/lib/concepts";
 import {
   cardIdFromExploreConcept,
   labelForLearnedSkill,
@@ -25,11 +26,13 @@ export default async function PracticePage() {
     redirect("/login");
   }
 
-  let { data: learned, error: learnedError } = await supabase
+  const learnedResult = await supabase
     .from("learned_concepts")
     .select("concept_id, skill_points, tool_card_id, learned_at")
     .eq("user_id", user.id)
     .order("learned_at", { ascending: false });
+  let learned = learnedResult.data;
+  const learnedError = learnedResult.error;
 
   if (learnedError?.message?.toLowerCase().includes("skill_points")) {
     const fallback = await supabase
@@ -62,17 +65,22 @@ export default async function PracticePage() {
     (cards ?? []).map((c) => [c.id as string, c.title as string]),
   );
 
-  const skills = (learned ?? []).map((row) => {
-    const conceptId = row.concept_id as string;
+  const seenSkillIds = new Set<string>();
+  const skills = (learned ?? []).flatMap((row) => {
+    const conceptId = String(row.concept_id ?? "").trim();
+    if (!CONCEPT_BY_ID[conceptId] || seenSkillIds.has(conceptId)) return [];
+    seenSkillIds.add(conceptId);
     const cardId =
       (row.tool_card_id as string | null) ??
       cardIdFromExploreConcept(conceptId);
     const cardTitle = cardId ? titleByCardId.get(cardId) : null;
-    return {
-      conceptId,
-      label: labelForLearnedSkill(conceptId, cardTitle),
-      skillPoints: Number(row.skill_points ?? 0),
-    };
+    return [
+      {
+        conceptId,
+        label: labelForLearnedSkill(conceptId, cardTitle),
+        skillPoints: Number(row.skill_points ?? 0),
+      },
+    ];
   });
 
   return (
@@ -80,11 +88,11 @@ export default async function PracticePage() {
 
           <main className="app-main">
             <SiteNav />
-            <header className="flex flex-col gap-3">
-              <h1 className="text-4xl font-semibold tracking-tight text-ink">
+            <header className="flex flex-col gap-1">
+              <h1 className="text-3xl font-semibold tracking-tight text-ink">
                 Practice
               </h1>
-              <p className="sr-only">
+              <p className="text-sm text-muted">
                 Short challenges from skills you already unlocked — stack points
                 when you solve them.
               </p>

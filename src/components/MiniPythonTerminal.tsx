@@ -9,7 +9,7 @@ import {
   useTransition,
 } from "react";
 import { PythonCodeEditor } from "@/components/PythonCodeEditor";
-import { ensurePyodide, runPython } from "@/lib/pyodide-runner";
+import { codeUsesInput, ensurePyodide, runPython } from "@/lib/pyodide-runner";
 
 export type MiniPythonTerminalHandle = {
   runForGrade: () => Promise<{
@@ -61,7 +61,12 @@ export const MiniPythonTerminal = forwardRef<MiniPythonTerminalHandle, Props>(
     const [loadingRuntime, setLoadingRuntime] = useState(false);
     const [output, setOutput] = useState("");
     const [error, setError] = useState<string | null>(null);
+    const [hasRun, setHasRun] = useState(false);
+    const [stdin, setStdin] = useState("");
+    const stdinRef = useRef(stdin);
+    stdinRef.current = stdin;
     const [running, startRun] = useTransition();
+    const usesInput = codeUsesInput(code);
 
     useEffect(() => {
       if (controlled) return;
@@ -107,15 +112,29 @@ export const MiniPythonTerminal = forwardRef<MiniPythonTerminalHandle, Props>(
         setReady(true);
         readyRef.current = true;
       }
-      const result = await runPython(current);
+      const result = await runPython(current, { stdin: stdinRef.current });
       const chunks: string[] = [];
       if (result.stdout) chunks.push(result.stdout);
       if (result.stderr) chunks.push(result.stderr);
       const text = chunks.join("\n").trimEnd();
-      const display = text || (result.error ? "" : "(no output)");
+      let runError = result.error;
+      if (
+        runError &&
+        codeUsesInput(current) &&
+        /EOFError|EOF when reading a line/i.test(runError)
+      ) {
+        runError =
+          "input() needs a value. Type one line per input() in Program input, then Run again.";
+      }
+      const display =
+        text ||
+        (runError
+          ? ""
+          : "Nothing printed. Use print(...) to show a value in the console.");
       setOutput(display);
-      setError(result.error);
-      return { code: current, output: text, error: result.error };
+      setError(runError);
+      setHasRun(true);
+      return { code: current, output: text, error: runError };
     }
 
     useImperativeHandle(ref, () => ({
@@ -125,6 +144,7 @@ export const MiniPythonTerminal = forwardRef<MiniPythonTerminalHandle, Props>(
     function run() {
       setError(null);
       setOutput("");
+      setHasRun(true);
       startRun(async () => {
         try {
           setLoadingRuntime(!ready);
@@ -149,8 +169,24 @@ export const MiniPythonTerminal = forwardRef<MiniPythonTerminalHandle, Props>(
           placeholder={placeholder}
           disabled={disabled}
           readOnly={readOnly}
-          minHeight={`${Math.min(12, Math.max(5, code.split("\n").length + 1)) * 1.5}rem`}
+          minHeight={`${Math.min(7, Math.max(3, code.split("\n").length + 1)) * 1.25}rem`}
         />
+
+        {!editorOnly && usesInput ? (
+          <label className="flex flex-col gap-1">
+            <span className="font-mono text-[11px] text-code-ink/70">
+              Program input — one line per input()
+            </span>
+            <textarea
+              value={stdin}
+              onChange={(event) => setStdin(event.target.value)}
+              disabled={disabled}
+              rows={2}
+              placeholder="Type what the user would enter…"
+              className="min-h-[3.25rem] resize-y border border-line/40 bg-black/20 px-3 py-2 font-mono text-xs leading-5 text-code-ink outline-none focus:border-accent"
+            />
+          </label>
+        ) : null}
 
         {!editorOnly ? (
           <>
@@ -184,6 +220,7 @@ export const MiniPythonTerminal = forwardRef<MiniPythonTerminalHandle, Props>(
                 onClick={() => {
                   setOutput("");
                   setError(null);
+                  setHasRun(false);
                 }}
                 className="border border-line/50 px-3 py-1.5 font-mono text-[11px] text-code-ink/80 transition hover:border-accent hover:text-code-ink disabled:opacity-50"
               >
@@ -197,9 +234,11 @@ export const MiniPythonTerminal = forwardRef<MiniPythonTerminalHandle, Props>(
               </pre>
             ) : null}
 
-            <pre className="min-h-[4.5rem] max-h-48 overflow-auto whitespace-pre-wrap border border-line/30 bg-black/30 px-3 py-2 font-mono text-xs leading-5 text-code-ink">
-              {output || " "}
-            </pre>
+            {hasRun ? (
+              <pre className="min-h-[2.25rem] max-h-20 overflow-auto whitespace-pre-wrap border border-line/30 bg-black/30 px-3 py-1.5 font-mono text-xs leading-5 text-code-ink">
+                {output || "Running…"}
+              </pre>
+            ) : null}
           </>
         ) : null}
       </div>

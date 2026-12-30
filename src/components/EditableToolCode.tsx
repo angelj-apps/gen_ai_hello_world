@@ -56,7 +56,6 @@ export function EditableToolCode({
         }
         lastSavedRef.current = code;
         setStatus("saved");
-        setTimeout(() => setStatus("idle"), 1500);
       });
     }, SAVE_DELAY_MS);
 
@@ -99,8 +98,15 @@ export function EditableToolCode({
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         {statusLabel ? (
           <p
-            className={`font-mono text-[11px] ${
-              status === "error" ? "text-danger" : "text-muted"
+            aria-live="polite"
+            className={`font-mono text-[11px] font-semibold ${
+              status === "error"
+                ? "text-danger"
+                : status === "saved"
+                  ? "text-accent"
+                  : status === "idle"
+                    ? "text-muted"
+                    : "text-ink"
             }`}
           >
             {statusLabel}
